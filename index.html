@@ -90,8 +90,9 @@
             #input_file, #input_mic { margin: 12px 0; }
             #input_mic button { margin-right: 6px; }
             #progress { margin-top: 12px; }
-            #progress-bar { height: 8px; border-radius: 999px; background: var(--accent); transition: width .2s; }
-            #progress-text { color: var(--muted); font-size: 13px; margin-top: 4px; }
+            #progress-bar, #job-progress-bar { height: 8px; border-radius: 999px; background: var(--accent); transition: width .2s; }
+            #progress-text, #job-progress-text { color: var(--muted); font-size: 13px; margin-top: 4px; }
+            #job-progress { margin-bottom: 12px; }
             .card-head {
                 display: flex;
                 flex-wrap: wrap;
@@ -312,6 +313,10 @@
                     <button id="btn-download" onclick="downloadTranscript()" disabled>Download .txt</button>
                 </span>
             </div>
+            <div id="job-progress" hidden>
+                <div id="job-progress-bar" style="width: 0%"></div>
+                <div id="job-progress-text"></div>
+            </div>
             <div id="transcript"></div>
 
             <div class="card-head"><span class="muted">Log (technical details)</span></div>
@@ -421,11 +426,13 @@
                 } else if (segLines.length) {
                     saveProgress(true);
                 }
+                updateJobProgress();
             }
 
             function clearProgress() {
                 localStorage.removeItem(CKPT_KEY);
                 segLines = []; lastEndMs = 0;
+                updateJobProgress();
                 printTextarea('js: saved progress cleared');
             }
 
@@ -454,11 +461,24 @@
                 return segLines.map(function(l) { return l.replace(/^\[[^\]]*\]\s*/, ''); }).join('\n');
             }
 
+            function updateJobProgress() {
+                var el = document.getElementById('job-progress');
+                if (!segLines.length || audioDurMs <= 0) { el.hidden = true; return; }
+                var done = lastEndMs >= audioDurMs - 3000;
+                var pct = done ? 100 : Math.min(100, 100 * lastEndMs / audioDurMs);
+                el.hidden = false;
+                document.getElementById('job-progress-bar').style.width = pct.toFixed(1) + '%';
+                document.getElementById('job-progress-text').textContent = done
+                    ? '100% - transcription complete'
+                    : pct.toFixed(0) + '% - ' + fmtTime(lastEndMs) + ' / ' + fmtTime(audioDurMs) + ' transcribed';
+            }
+
             function updateTranscript() {
                 var el = document.getElementById('transcript');
                 el.textContent = transcriptText();
                 el.scrollTop = el.scrollHeight;
                 setExportEnabled(segLines.length > 0);
+                updateJobProgress();
             }
 
             function setExportEnabled(on) {
@@ -817,6 +837,7 @@
                                             audio = audio.slice(0, kMaxRecording_s*kSampleRate);
                                             printTextarea('js: truncated audio to first ' + kMaxRecording_s + ' seconds');
                                         }
+                                        audioDurMs = audio.length/16;
                                         setAudio(audio);
                                     });
                                 }, function(e) {
@@ -899,6 +920,7 @@
                 segLines = []; lastEndMs = 0;
                 document.getElementById('transcript').textContent = '';
                 setExportEnabled(false);
+                updateJobProgress();
                 var startMs = 0;
 
                 var ck = readCkpt();
